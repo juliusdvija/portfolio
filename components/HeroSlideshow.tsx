@@ -42,24 +42,14 @@ const SWIPE_VELOCITY_THRESHOLD = 500;
 const SNAP_DURATION = 0.5;
 const SHRINK_AMOUNT = 0.14; // matches the 0.86 scale used in the auto-advance transition
 // The shrink and slide legs of the auto-advance transition, on their own, and
-// how far (in frame widths) a slide travels to be out of the frame.
+// how far (in viewport sizes) the slide starts out of the frame on page load.
 const SHRINK_DURATION = DURATION * TIMES[1];
 const SLIDE_DURATION = DURATION * (TIMES[2] - TIMES[1]);
 const OFFSCREEN = 1.15;
 
 type DragInfo = { offset: { x: number }; velocity: { x: number } };
 
-// `hidden`: the page has no hero (blog, programme). The slide leaves like one
-// in an autoplay transition, shrinking first and then sliding out of the
-// frame, and `onHidden` reports when it is gone; it comes back the same way
-// in reverse, sliding in and then growing.
-export default function HeroSlideshow({
-  hidden,
-  onHidden,
-}: {
-  hidden: boolean;
-  onHidden: () => void;
-}) {
+export default function HeroSlideshow() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [prevIndex, setPrevIndex] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -67,9 +57,9 @@ export default function HeroSlideshow({
   const frameRef = useRef<HTMLDivElement>(null);
   const widthRef = useRef(1);
   const x = useMotionValue(0);
-  // Where the slide is while the page has no hero: see `hidden`.
-  const hideY = useMotionValue(0);
-  const isOffstage = useRef(hidden);
+  // The vertical leg of the entrance on page load.
+  const enterY = useMotionValue(0);
+  const isOffstage = useRef(false);
   const hasEntered = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
@@ -79,12 +69,6 @@ export default function HeroSlideshow({
   const routeIndex = slides.findIndex((slide) => slide.href === pathname);
   const isProjectOpen = routeIndex !== -1;
   const [lastRouteIndex, setLastRouteIndex] = useState(routeIndex);
-  const [lastHidden, setLastHidden] = useState(hidden);
-  if (hidden !== lastHidden) {
-    setLastHidden(hidden);
-    // Leaves only the slide that carries `x`, which is the one that moves.
-    setPrevIndex(null);
-  }
   // The project whose title lies under the hero (see .title in the CSS). It
   // outlives the route by the time the hero takes to grow back over it.
   const [titleIndex, setTitleIndex] = useState<number | null>(isProjectOpen ? routeIndex : null);
@@ -100,7 +84,7 @@ export default function HeroSlideshow({
   const peekX = useTransform(x, (v) => (v < 0 ? widthRef.current + v : -widthRef.current + v));
 
   const scaleFromOffset = (v: number) => {
-    // Leaving for a page without a hero moves `x` too, but is no drag.
+    // The entrance on page load can move `x` too, but is no drag.
     if (isOffstage.current) return 1;
     const progress = Math.min(Math.abs(v) / widthRef.current, 1);
     return 1 - SHRINK_AMOUNT * progress;
@@ -117,59 +101,40 @@ export default function HeroSlideshow({
   const transitioning = prevIndex !== null;
 
   useEffect(() => {
-    if (isDragging || !CAN_SLIDE || isProjectOpen || hidden) return;
+    if (isDragging || !CAN_SLIDE || isProjectOpen) return;
     const id = setInterval(() => {
       setPrevIndex(activeIndex);
       setActiveIndex((current) => (current + 1) % images.length);
     }, INTERVAL);
     return () => clearInterval(id);
-  }, [activeIndex, isDragging, isProjectOpen, hidden]);
+  }, [activeIndex, isDragging, isProjectOpen]);
 
   useEffect(() => {
     const small = 1 - SHRINK_AMOUNT;
     const restScale = isProjectOpen ? small : 1;
     const shrink = { duration: SHRINK_DURATION, ease: "easeInOut" } as const;
     const slide = { duration: SLIDE_DURATION, ease: "easeInOut" } as const;
-    const isLandscape = window.innerWidth > window.innerHeight;
-    // On page load the slide makes the same entrance as on the way back from
-    // a page without a hero: it starts out where it would have left to. (The
-    // shell stays hidden until it has mounted, so this start is never seen.)
+    // On page load the slide starts out of the frame at the shrunk size, slides
+    // in (up from below on a landscape screen, from the right on a portrait
+    // one) and then grows. (The shell stays hidden until it has mounted, so
+    // this start is never seen.)
     if (!hasEntered.current) {
       hasEntered.current = true;
-      if (!hidden) {
-        if (isLandscape) hideY.set(OFFSCREEN * window.innerHeight);
-        else x.set(OFFSCREEN * window.innerWidth);
-        openScale.set(small);
-      }
+      if (window.innerWidth > window.innerHeight) enterY.set(OFFSCREEN * window.innerHeight);
+      else x.set(OFFSCREEN * window.innerWidth);
+      openScale.set(small);
     }
-    const isAway = Math.abs(x.get()) > 1 || Math.abs(hideY.get()) > 1;
-    let controls;
-    isOffstage.current = hidden || isAway;
-    if (hidden) {
-      // Out by the shorter way: down on a landscape screen, sideways (like the
-      // carousel) on a portrait one. The viewport's size stands in for the
-      // frame's, which has none while its screen is collapsed.
-      const leave = { ...slide, delay: SHRINK_DURATION, onComplete: onHidden };
-      controls = [
-        animate(openScale, small, shrink),
-        isLandscape
-          ? animate(hideY, OFFSCREEN * window.innerHeight, leave)
-          : animate(x, -OFFSCREEN * window.innerWidth, leave),
-      ];
-    } else if (isAway) {
-      // Back from having been hidden: up again from below, or, having left
-      // sideways, in from the right as a carousel slide enters.
-      if (x.get() < 0) x.set(OFFSCREEN * window.innerWidth);
-      controls = [
-        animate(x, 0, { ...slide, onComplete: () => (isOffstage.current = false) }),
-        animate(hideY, 0, slide),
-        animate(openScale, restScale, { ...shrink, delay: SLIDE_DURATION }),
-      ];
-    } else {
-      controls = [animate(openScale, restScale, shrink)];
-    }
+    const isAway = Math.abs(x.get()) > 1 || Math.abs(enterY.get()) > 1;
+    isOffstage.current = isAway;
+    const controls = isAway
+      ? [
+          animate(x, 0, { ...slide, onComplete: () => (isOffstage.current = false) }),
+          animate(enterY, 0, slide),
+          animate(openScale, restScale, { ...shrink, delay: SLIDE_DURATION }),
+        ]
+      : [animate(openScale, restScale, shrink)];
     return () => controls.forEach((control) => control.stop());
-  }, [hidden, isProjectOpen, openScale, x, hideY, onHidden]);
+  }, [isProjectOpen, openScale, x, enterY]);
 
   useEffect(() => {
     if (isProjectOpen) return;
@@ -235,7 +200,7 @@ export default function HeroSlideshow({
   // The slide label types itself out, and deletes itself when a project opens
   // or the slide changes. Its first entrance waits for the slide's own
   // entrance on page load.
-  const labelText = useTypewriter(isProjectOpen || hidden ? "" : active.label, 1000);
+  const labelText = useTypewriter(isProjectOpen ? "" : active.label, 1000);
 
   return (
     <>
@@ -280,7 +245,7 @@ export default function HeroSlideshow({
                 `${styles.slide} ${styles.current} ` +
                 `${isProjectOpen ? styles.closable : ""}`
               }
-              style={{ ...slideStyles[activeIndex], x, y: hideY, scale: currentScale }}
+              style={{ ...slideStyles[activeIndex], x, y: enterY, scale: currentScale }}
               drag={CAN_SLIDE ? "x" : false}
               dragMomentum={false}
               onTap={toggleActive}
@@ -307,7 +272,7 @@ export default function HeroSlideshow({
       )}
       {/* Typed out and deleted rather than mounted and unmounted, so it stays
           until the last character of its exit is gone. */}
-      {((!isProjectOpen && !hidden) || labelText !== "") && (
+      {(!isProjectOpen || labelText !== "") && (
         <Link
           href={active.href}
           scroll={false}
@@ -315,7 +280,7 @@ export default function HeroSlideshow({
           aria-label={active.label}
           onClick={(event) => {
             event.preventDefault();
-            if (!isProjectOpen && !hidden) toggleActive();
+            if (!isProjectOpen) toggleActive();
           }}
         >
           {labelText}

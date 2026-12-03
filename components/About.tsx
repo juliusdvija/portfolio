@@ -46,7 +46,7 @@ export default function About() {
   const portraitFollowerRef = useRef<HTMLDivElement>(null);
   const portraitY = useMotionValue(0);
 
-  // `position: sticky` doesn't stick here: .hStrip/.vStrip in SiteShell carry a
+  // `position: sticky` doesn't stick here: .hStrip in SiteShell carries a
   // permanent CSS transform (the filmstrip nav pattern), and a transformed
   // ancestor breaks native sticky positioning. getBoundingClientRect() still
   // reports the true composited position, so the same "stick, then release

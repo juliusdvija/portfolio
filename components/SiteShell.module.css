@@ -11,11 +11,10 @@
   visibility: hidden;
 }
 
-/* The strips and the chrome slide as one sheet, but only once the page has
+/* The strip and the chrome slide as one sheet, but only once the page has
    settled (SiteShell.tsx): on page load they jump from the unmeasured 0px to
-   their resting offsets, and easing that would show the panels sliding shut. */
-.shellAnimated .hStrip,
-.shellAnimated .vStrip {
+   their resting offsets, and easing that would show the panel sliding shut. */
+.shellAnimated .hStrip {
   transition: transform 0.5s ease-in-out;
 }
 
@@ -31,9 +30,7 @@
 }
 
 .shellAnimated .chrome {
-  transition:
-    transform 0.5s ease-in-out,
-    translate 0.5s ease-in-out;
+  transition: transform 0.5s ease-in-out;
 }
 
 .gutter {
@@ -51,12 +48,6 @@
 
 .gutterRight {
   right: 0;
-}
-
-/* While the nav panel is open `translate` follows the scroll position (see
-   SiteShell.tsx), so it must not ease. */
-.shellAnimated .chromeRiding {
-  transition: transform 0.5s ease-in-out;
 }
 
 /* The header fills the hero's top margin and scrolls away with it. */
@@ -435,14 +426,9 @@
   }
 }
 
-.vStrip {
-  display: flex;
-  flex-direction: column;
+.page {
   width: 100%;
   flex-shrink: 0;
-}
-
-.page {
   background: var(--bg);
 }
 
@@ -459,26 +445,6 @@
   min-height: 100dvh;
   padding: var(--page-margin);
   background: var(--bg);
-}
-
-/* A blog or programme page on its way out: its reveals play backwards
-   (Reveal.tsx), and whatever has no reveal of its own fades after them. */
-.mainLeaving > :not(.heroScreen) {
-  opacity: 0;
-  transition: opacity 0.3s ease 0.3s;
-}
-
-/* On the blog and the programme only the top bar is left of the hero: the
-   screen shrinks to its top margin, which leaves the frame no height. Hidden
-   rather than removed, so the carousel keeps its state for the way back
-   home. */
-.heroCollapsed {
-  min-height: 0;
-  padding-bottom: 0;
-}
-
-.heroCollapsed > :not(.topBar) {
-  visibility: hidden;
 }
 
 .nextSection {

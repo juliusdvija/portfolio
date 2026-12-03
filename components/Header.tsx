@@ -1,25 +1,27 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { scrollToTop } from "@/lib/scroll";
 import styles from "./Header.module.css";
 
-export default function Header({
-  isOpen,
-  onToggle,
-}: {
-  isOpen: boolean;
-  onToggle: () => void;
-}) {
+export default function Header() {
+  const isHome = usePathname() === "/";
+
   return (
     <header className={styles.header}>
-      <button
-        type="button"
+      {/* Home: from a project the shell scrolls up itself (SiteShell), on the
+          home page there is only the scrolling to do. */}
+      <Link
+        href="/"
+        scroll={false}
         className={styles.logo}
-        onClick={onToggle}
-        aria-expanded={isOpen}
-        aria-controls="site-nav"
+        onClick={() => {
+          if (isHome) scrollToTop();
+        }}
       >
         Bob van Boekel
-      </button>
+      </Link>
       <a
         href="https://www.instagram.com/bobvanboekel"
         target="_blank"
